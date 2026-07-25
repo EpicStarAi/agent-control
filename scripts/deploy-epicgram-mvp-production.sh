@@ -64,15 +64,17 @@ for _ in $(seq 1 60); do
   login_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/login" || true)"
   client_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/client" || true)"
   tma_code="$(curl -sS -o /dev/null -w '%{http_code}' "http://127.0.0.1:${PORT}/tma/profile" || true)"
-  if [[ "$login_code" == "200" && "$client_code" == "200" && "$tma_code" == "200" ]]; then ready=1; break; fi
+  if [[ "$login_code" == "200" && ( "$client_code" == "200" || "$client_code" == "302" || "$client_code" == "307" ) && "$tma_code" == "200" ]]; then ready=1; break; fi
   sleep 2
 done
 [[ "$ready" == "1" ]] || fail "required routes did not become ready"
 
-for path in /login /client /tma/profile; do
+for path in /login /tma/profile; do
   code="$(curl -ksS -o /dev/null -w '%{http_code}' "https://epic-gram.com${path}")"
   [[ "$code" == "200" ]] || fail "public ${path} returned ${code}"
 done
+client_pub="$(curl -ksS -o /dev/null -w '%{http_code}' https://epic-gram.com/client || true)"
+[[ "$client_pub" == "200" || "$client_pub" == "302" || "$client_pub" == "307" ]] || fail "public /client returned ${client_pub} (expected 200 authed or 302/307 redirect to /login)"
 status_code="$(curl -ksS -o /dev/null -w '%{http_code}' https://epic-gram.com/api/telegram/status || true)"
 [[ "$status_code" == "200" ]] || fail "Telegram status endpoint returned ${status_code}"
 
