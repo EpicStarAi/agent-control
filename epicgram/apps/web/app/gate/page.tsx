@@ -25,7 +25,7 @@ export default function GatePage() {
       .then(x => x.json()).catch(() => ({ ok: false, reason: "network" }));
     setBusy(false);
     if (r.ok) setSess({ authenticated: true, user: r.user, workspace: r.workspace, source: r.source });
-    else setErr({ invalid: "Неверный код", revoked: "Код отозван", expired: "Код истёк", exhausted: "Код исчерпан", rate_limited: "Слишком много попыток, подождите", network: "Сеть недоступна" }[r.reason as string] || "Ошибка");
+    else setErr({ invalid: "Неверный код", revoked: "Код отозван", expired: "Код истёк", exhausted: "Код исчерпан", rate_limited: "Слишком много попыток, подождите", network: "Сеть недоступна", service_unavailable: "База данных недоступна — попробуйте позже" }[r.reason as string] || "Ошибка");
   }
   async function doLogout() { await fetch("/api/auth/logout", { method: "POST" }); setSess({ authenticated: false }); setCode(""); }
 
