@@ -1,36 +1,45 @@
-# SIMS OFFICE — Playable MVP
+# SIMS OFFICE — Dual-mode MVP
 
 ## Purpose
-SIMS OFFICE is a game-like management layer for THE OFFICE WORKSPACE. This first milestone is a local simulation, not a production agent runtime.
+SIMS OFFICE is the management interface for THE OFFICE WORKSPACE. It contains two deliberately separated modes in one application.
 
 ## Route
-- `/sims-office` — standalone playable prototype in the existing Next.js app.
+- `/sims-office` — standalone route in the existing Next.js app.
+- The header mode switch selects Simulation or Workspace.
 
-## First playable loop
+## Simulation Mode
 1. Start with a virtual company, 500 Office Coins, an office, and four starter characters.
 2. Complete company missions.
 3. Earn virtual Office Coins and XP.
 4. Level up the company and Director character.
 5. Hire additional AI Worker characters.
 6. Upgrade the office.
+7. Talk to the scenario-based Director and draft a business profile.
 
-## Persistence
 Progress is stored in browser localStorage under `sims-office-save-v1`. It is device/browser-local and is not synced to the backend.
 
-## Safety boundary
-- Simulation Mode only.
-- No Telegram messages are sent.
-- No external tools, payments, or real agents are invoked.
-- Office Coins and XP are fictional game values, not money or financial claims.
-- Reset clears only this browser's local game save.
+## Workspace Mode
+The current UI is a safe preview of the real operating environment. It defines the main work areas:
+- AI Director / command center.
+- Departments and agent registry.
+- Tasks, workflows and execution logs.
+- MCP/API integration hub.
+- Telegram communication gateway.
+- Roles, permissions, approvals and audit.
+
+**Workspace is not connected to live services yet.** It does not start agents, send Telegram messages, call MCP/API tools, or modify business systems. Live data and actions must be added through authenticated backend adapters.
+
+## Safety and data separation
+- Simulation and Workspace are separate modes; game state is not treated as operational data.
+- Office Coins and XP are fictional values, not money or financial claims.
+- Simulation reset clears only the browser's game save.
+- Real operations require explicit Real Business Mode activation, authenticated identity, per-agent permissions, audit logs and approval gates for sensitive actions.
+- Never infer real runtime capability from a character's game level, personality or XP. Real capabilities come only from verified tools, permissions and execution evidence.
 
 ## Next milestones
-1. Add onboarding and editable company profile.
-2. Add departments, skill trees, research and event-driven scenarios.
-3. Add a shared chat with a simulated Director.
-4. Introduce backend persistence and authenticated player profiles.
-5. Connect real agents only through an explicit Real Business Mode, with separate data, permissions, audit logs and approval gates.
-6. Add Telegram bot gateway after the agent identity/permission model is stable.
-
-## Product rule
-A character's game level, personality and XP must never be presented as proof of real runtime capability. Real capabilities come only from verified tools, permissions and execution evidence.
+1. Implement authenticated Workspace connection to the existing agent backend, initially read-only.
+2. Add live agent registry, health/status and activity logs.
+3. Add task creation and delegation with approval gates.
+4. Add MCP/API registry and scoped permissions.
+5. Add Telegram gateway after agent identity and permission model is stable.
+6. Add durable backend persistence for profiles, conversations and workspace state.
