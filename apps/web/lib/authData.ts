@@ -64,3 +64,14 @@ export async function getSession(token: string): Promise<SessRes> {
 export async function logout(token: string): Promise<{ ok: boolean; source: Src }> {
   return withDb(() => db.logout(token), () => store.logout(token));
 }
+
+
+// Telegram Mini App login is DB-only: never issue a player session from a local
+// filesystem fallback or when PostgreSQL is unavailable.
+export async function telegramPlayerLogin(input: {
+  telegramUserId: number; displayName: string; username?: string; firstName?: string;
+  lastName?: string; languageCode?: string;
+}) {
+  if (!db.enabled()) throw new Error("telegram_auth_requires_database");
+  return db.telegramLogin(input);
+}
