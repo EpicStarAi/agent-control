@@ -26,7 +26,7 @@ export default function SimsOfficePage() {
   const [ready, setReady] = useState(false);
   const [notice, setNotice] = useState("Добро пожаловать. Первое задание ждёт выполнения.");
   useEffect(() => {
-    try { const raw = localStorage.getItem("sims-office-save-v1"); if (raw) setGame(JSON.parse(raw) as Game); } catch {}
+    try { const raw = localStorage.getItem("sims-office-save-v1"); if (raw) { const saved = JSON.parse(raw) as Partial<Game>; setGame({ ...initial, ...saved, companyName: saved.companyName || initial.companyName, business: saved.business || "", interviewDone: saved.interviewDone ?? false, chat: saved.chat || initial.chat, agents: saved.agents || initial.agents, missions: saved.missions || initial.missions }); } } catch {}
     setReady(true);
   }, []);
   useEffect(() => { if (ready) localStorage.setItem("sims-office-save-v1", JSON.stringify(game)); }, [game, ready]);
