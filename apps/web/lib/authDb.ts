@@ -95,6 +95,7 @@ export async function telegramLogin(input: {
   const client = await p.connect();
   try {
     await client.query("BEGIN");
+    await client.query(`SELECT pg_advisory_xact_lock($1::bigint)`, [String(input.telegramUserId)]);
     const identity = (await client.query(
       `SELECT user_id FROM telegram_identities WHERE telegram_user_id=$1 FOR UPDATE`,
       [String(input.telegramUserId)]
