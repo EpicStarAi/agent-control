@@ -30,7 +30,11 @@ export function verifyTelegramInitData(
   if (!Number.isSafeInteger(authDate) || authDate > nowSeconds + 30 || nowSeconds - authDate > maxAgeSeconds) return null;
 
   params.delete("hash");
-  const dataCheckString = [...params.entries()]
+  // Avoid URLSearchParams.entries(): this repository's TS lib config does not
+  // include DOM.Iterable, so entries() cannot be spread during the build.
+  const pairs: Array<[string, string]> = [];
+  params.forEach((value, key) => pairs.push([key, value]));
+  const dataCheckString = pairs
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");
