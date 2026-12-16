@@ -60,7 +60,7 @@ export function create2DView({ host, team, leadId, onSelect }) {
     const entry=LOCATIONS.find(([key])=>key===id)||LOCATIONS[0];
     heading.textContent=entry[1];picture.alt='3D-визуализация: '+entry[1];error.hidden=true;picture.src=asset(entry[0]);
     for(const [key,button] of locationButtons)button.setAttribute('aria-pressed',String(key===entry[0]));
-    try{localStorage.setItem('office.theme',entry[0]);}catch{}
+    try{localStorage.setItem('office.theme',entry[0]);const url=new URL(location.href);url.searchParams.set('theme',entry[0]);history.replaceState(null,'',url);}catch{}
   }
   for(const [id,label] of LOCATIONS) {
     const button=document.createElement('button');button.type='button';
@@ -70,7 +70,7 @@ export function create2DView({ host, team, leadId, onSelect }) {
   }
   let initial=new URLSearchParams(location.search).get('theme');
   try{initial=initial||localStorage.getItem('office.theme');}catch{}
-  const teamHeading=document.createElement('div');teamHeading.className='office-2d-subtitle';teamHeading.textContent='АКТИВНЫЕ АГЕНТЫ';
+  const teamHeading=document.createElement('div');teamHeading.className='office-2d-subtitle';teamHeading.textContent='СТАТУСЫ АГЕНТОВ';
   const grid=document.createElement('div');grid.className='office-2d-grid';
   root.append(heading,subtitle,scene,locations,teamHeading,grid);host.replaceChildren(root);
   selectLocation(initial);
