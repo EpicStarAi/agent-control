@@ -42,6 +42,7 @@ try {
       page.on('pageerror',error=>console.log(theme,'PAGE_ERROR',error.message));
       await page.goto('http://127.0.0.1:'+port+'/?theme='+theme+'&quality=standard',{waitUntil:'domcontentloaded',timeout:30000});
       await page.waitForFunction(()=>window.office && window.office.view.kind==='standard',null,{timeout:45000});
+      await page.addStyleTag({content:'#panel,#labels-host,.hud,#feed-warning,.hint{visibility:hidden!important} #panel{display:none!important} #app{grid-template-columns:1fr!important} #stage{height:100vh!important}'});
       await page.waitForTimeout(2200);
       const canvas=page.locator('#canvas-host canvas');
       await canvas.screenshot({path:path.join(out,theme+'.jpg'),type:'jpeg',quality:88,timeout:45000});
