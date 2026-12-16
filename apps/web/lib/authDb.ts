@@ -36,14 +36,6 @@ async function ensureInit(p: PgPool): Promise<void> {
       redeemed_at timestamptz DEFAULT now())`);
     await p.query(`CREATE INDEX IF NOT EXISTS referral_redemptions_code_idx
       ON referral_redemptions(referral_code_id, redeemed_at DESC)`);
-    await p.query(`CREATE TABLE IF NOT EXISTS telegram_identities (
-      telegram_user_id bigint PRIMARY KEY,
-      user_id text NOT NULL UNIQUE REFERENCES users(id),
-      username text, first_name text, last_name text, language_code text,
-      created_at timestamptz NOT NULL DEFAULT now(),
-      updated_at timestamptz NOT NULL DEFAULT now()
-    )`);
-    await p.query(`CREATE INDEX IF NOT EXISTS telegram_identities_user_idx ON telegram_identities(user_id)`);
     const dev = devReferralHash();
     if (dev && Number((await p.query(`SELECT count(*)::int n FROM referral_codes`)).rows[0]?.n ?? 0) === 0)
       await p.query(`INSERT INTO referral_codes(id,code_hash,label,status,max_uses,used_count,created_by)
@@ -78,57 +70,6 @@ export async function referralLogin(code: string): Promise<{ ok: boolean; reason
       VALUES($1,$2,$3,$4,$5)`, [newId("rr"), r.id, uid, wid, now.toISOString()]);
     const user = uRow((await client.query(`SELECT * FROM users WHERE id=$1`, [uid])).rows[0]);
     const workspace = wRow((await client.query(`SELECT * FROM workspaces WHERE id=$1`, [wid])).rows[0]);
-    await client.query("COMMIT");
-    return { ok: true, token, user, workspace };
-  } catch (error) {
-    await client.query("ROLLBACK").catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-export async function telegramLogin(input: {
-  telegramUserId: number; displayName: string; username?: string; firstName?: string;
-  lastName?: string; languageCode?: string;
-}): Promise<{ ok: true; token: string; user: User; workspace: Workspace }> {
-  const p = await db();
-  const client = await p.connect();
-  try {
-    await client.query("BEGIN");
-    await client.query(`SELECT pg_advisory_xact_lock($1::bigint)`, [String(input.telegramUserId)]);
-    const identity = (await client.query(
-      `SELECT user_id FROM telegram_identities WHERE telegram_user_id=$1 FOR UPDATE`,
-      [String(input.telegramUserId)]
-    )).rows[0] as any;
-    let uid = identity?.user_id as string | undefined;
-    let user: User;
-    let workspace: Workspace;
-    if (uid) {
-      const ur = (await client.query(`SELECT * FROM users WHERE id=$1`, [uid])).rows[0] as any;
-      const wr = (await client.query(`SELECT * FROM workspaces WHERE owner_user_id=$1 ORDER BY created_at ASC LIMIT 1`, [uid])).rows[0] as any;
-      if (!ur || !wr) throw new Error("telegram_identity_incomplete");
-      await client.query(`UPDATE users SET display_name=$2 WHERE id=$1`, [uid, input.displayName]);
-      await client.query(`UPDATE telegram_identities SET username=$2, first_name=$3, last_name=$4, language_code=$5, updated_at=now() WHERE telegram_user_id=$1`,
-        [String(input.telegramUserId), input.username ?? null, input.firstName ?? null, input.lastName ?? null, input.languageCode ?? null]);
-      user = uRow({ ...ur, display_name: input.displayName });
-      workspace = wRow(wr);
-    } else {
-      uid = newId("u");
-      const wid = newId("ws");
-      const now = new Date().toISOString();
-      await client.query(`INSERT INTO users(id,display_name,role,created_at) VALUES($1,$2,'player',$3)`, [uid, input.displayName, now]);
-      await client.query(`INSERT INTO workspaces(id,owner_user_id,title,created_at) VALUES($1,$2,'THE OFFICE Company',$3)`, [wid, uid, now]);
-      await client.query(`INSERT INTO telegram_identities(telegram_user_id,user_id,username,first_name,last_name,language_code)
-        VALUES($1,$2,$3,$4,$5,$6)`,
-        [String(input.telegramUserId), uid, input.username ?? null, input.firstName ?? null, input.lastName ?? null, input.languageCode ?? null]);
-      user = { id: uid, displayName: input.displayName, role: "player", createdAt: now };
-      workspace = { id: wid, ownerUserId: uid, title: "THE OFFICE Company", createdAt: now };
-    }
-    const token = newToken();
-    const now = new Date().toISOString();
-    const exp = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-    await client.query(`INSERT INTO sessions(id,user_id,token_hash,expires_at,created_at) VALUES($1,$2,$3,$4,$5)`,
-      [newId("s"), uid, sha256(token), exp, now]);
     await client.query("COMMIT");
     return { ok: true, token, user, workspace };
   } catch (error) {

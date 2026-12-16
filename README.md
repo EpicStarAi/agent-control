@@ -97,3 +97,12 @@ docs/
 ## MVP status
 
 This is still a frontend-first prototype. Real Telegram account authorization, encrypted session storage, dialog sync, and message sending require the TDLib backend/runtime described in `services/api/README.md`.
+
+## THE ☠️ OFFICE — business simulation
+
+- `/lobby`: game lobby and separate local demo.
+- `/office-play`: Telegram Mini App online registration, player/company profile and server-validated onboarding missions.
+- `/leaderboard`: opt-in leaderboard backed by PostgreSQL.
+- `/sims-office`: local sandbox demonstration and Workspace preview (not linked to live progression or runtime permissions).
+
+Setup, migration, security boundaries and acceptance checks: [THE OFFICE Telegram auth](docs/THE_OFFICE_TELEGRAM_AUTH.md).
