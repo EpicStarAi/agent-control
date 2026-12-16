@@ -16,7 +16,7 @@ const fixture={title:'THE OFFICE',leadId:'director',team:[
   {id:'designer',name:'Designer',role:'Designer',color:'#ed8f9c'},
   {id:'reviewer',name:'Reviewer',role:'Reviewer',color:'#75c9e3'}
 ],settings:{staleWorkingMinutes:10,quietWarningMinutes:45},agents:{},activity:[],usage:null,looks:{},health:{lastHeartbeat:new Date().toISOString()}};
-for(const m of fixture.team)fixture.agents[m.id]={state:'idle',text:'',updatedAt:null};
+for(const m of fixture.team){m.department=m.role;fixture.agents[m.id]={state:'idle',text:'',updatedAt:null};}
 const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp','.svg':'image/svg+xml','.woff2':'font/woff2'};
 const server=http.createServer(async(req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1');
@@ -32,21 +32,24 @@ const port=server.address().port;
 let browser;
 try {
   await fs.mkdir(out,{recursive:true});
+  for(const theme of themes){
   browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE || '/root/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome',
     args:['--no-sandbox','--disable-dev-shm-usage','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking']});
   const context=await browser.newContext({viewport:{width:1280,height:800},deviceScaleFactor:1});
   await context.route('**/*', route => route.request().url().startsWith('http://127.0.0.1:'+port+'/')?route.continue():route.abort());
-  for(const theme of themes){
     const page=await context.newPage();
     try {
       page.on('pageerror',error=>console.log(theme,'PAGE_ERROR',error.message));
+      page.on('console',m=>{if(m.type()==='error'||(m.type()==='warning'&&m.text().includes('[office]')))console.log(theme,m.type(),m.text().slice(0,400));});
       await page.goto('http://127.0.0.1:'+port+'/?theme='+theme+'&quality=standard',{waitUntil:'domcontentloaded',timeout:30000});
-      await page.waitForFunction(()=>window.office && window.office.view.kind==='standard',null,{timeout:45000});
+      await page.waitForFunction(()=>Boolean(window.office),null,{timeout:60000});
+      const mode=await page.evaluate(()=>window.office.view.kind);
+      if(mode!=='standard')throw new Error(theme+' did not initialize standard view; actual '+mode);
       await page.addStyleTag({content:'#panel,#labels-host,.hud,#feed-warning,.hint{visibility:hidden!important} #panel{display:none!important} #app{grid-template-columns:1fr!important} #stage{height:100vh!important}'});
       await page.waitForTimeout(2200);
       const canvas=page.locator('#canvas-host canvas');
       await canvas.screenshot({path:path.join(out,theme+'.jpg'),type:'jpeg',quality:88,timeout:45000});
       console.log('RENDERED',theme,(await fs.stat(path.join(out,theme+'.jpg'))).size);
-    } finally {await page.close();}
+    } finally {await page.close(); await browser.close(); browser=undefined;}
   }
 } finally {await browser?.close();server.closeAllConnections();await new Promise(resolve=>server.close(resolve));}
