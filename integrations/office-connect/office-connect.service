@@ -1,0 +1,24 @@
+[Unit]
+Description=THE OFFICE Connect Hub (Unix socket)
+After=network.target dictator.service
+[Service]
+Type=simple
+User=office-connect
+Group=kestrel
+# Reuse the existing DICTATOR service config without duplicating any secret.
+EnvironmentFile=/home/kestrel/.dictator.env
+WorkingDirectory=/opt/office-connect
+ExecStart=/usr/bin/python3 /opt/office-connect/bridge.py
+Restart=on-failure
+RestartSec=3s
+StateDirectory=office-connect
+StateDirectoryMode=0700
+RuntimeDirectory=office-connect
+RuntimeDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+[Install]
+WantedBy=multi-user.target

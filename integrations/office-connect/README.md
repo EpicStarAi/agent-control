@@ -1,0 +1,7 @@
+# Office Connect Hub — Telegram pilot
+
+Use the existing Hermes gateway; never start a second Telegram poller. The bridge listens on a filesystem-protected Unix socket and checks Linux peer UID (kestrel); no network port and no separate shared token. The owner list in /etc/office-connect/owners.json is root-owned, readable by group kestrel, with only approved numeric Telegram IDs. Systemd consumes the preexisting DICTATOR EnvironmentFile; do not duplicate or print credentials. The service directly calls the fixed local DICTATOR API, not the unrestricted Office API.
+
+Owner-only direct messages: /office, /seller, /office_status, /office_task <text>, /office_result <UUID>. The status command checks the two web entry points and DICTATOR health; it does not assert authenticated Seller business functionality. Task submission is text-only (allow_tools=false), durable, and result lookup is owner-bound. Do not call external platforms or MCP during this pilot. Duplicates in the same 10-minute time bucket deduplicate; this is not a sliding window.
+
+Deploy with a dedicated unprivileged office-connect service account, kestrel group, installed module and unit, root-owned owners.json (0640). Enable the supported Hermes plugin locally. Verify the socket rejects other UIDs, unknown owners, and cross-owner requests, then submit a harmless test task. Rollback: disable the plugin and stop the bridge; retain state.
