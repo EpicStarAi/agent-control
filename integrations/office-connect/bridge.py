@@ -1,15 +1,25 @@
-"""Loopback-only Connect Hub bridge. No public route, no Telegram polling."""
-import hashlib, hmac, json, os, re, sqlite3, time, urllib.request, urllib.error
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+"""Unix-socket Connect Hub bridge. No public route, no Telegram polling."""
+import hashlib, json, os, re, socket, socketserver, struct, sqlite3, time, urllib.request, urllib.error, pwd
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 ROOT=Path(os.environ.get("OFFICE_CONNECT_STATE","/var/lib/office-connect"))
-TOKEN=os.environ.get("OFFICE_CONNECT_KEY","")
-OWNERS=set(os.environ.get("OFFICE_CONNECT_OWNERS","").split(","))
-OFFICE=os.environ.get("OFFICE_LOCAL_URL","http://100.94.152.114:5180")
-OFFICE_TOKEN=os.environ.get("OFFICE_TOKEN","")
-SELLER=os.environ.get("SELLER_LOCAL_URL","http://127.0.0.1:3108")
-PORT=int(os.environ.get("OFFICE_CONNECT_PORT","8942"))
+CONFIG=Path(os.environ.get("OFFICE_CONNECT_OWNERS_FILE","/etc/office-connect/owners.json"))
+SOCKET=Path(os.environ.get("OFFICE_CONNECT_SOCKET","/run/office-connect/control.sock"))
+PEER_USER=os.environ.get("OFFICE_CONNECT_PEER_USER","kestrel")
+DICTATOR_TOKEN=os.environ.get("DICTATOR_API_TOKEN","")
+DICTATOR="http://127.0.0.1:8940"
+OFFICE="http://100.94.152.114:5180"
+SELLER="http://127.0.0.1:3108"
+def owners():
+    values=json.loads(CONFIG.read_text())["owners"]
+    if not isinstance(values,list) or not values or not all(isinstance(x,str) and x.isdecimal() for x in values): raise ValueError("invalid owners")
+    return set(values)
+def peer_allowed(connection):
+    try:
+        _, uid, _=struct.unpack("3i", connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i")))
+        return uid==pwd.getpwnam(PEER_USER).pw_uid
+    except (OSError,KeyError): return False
 UUID=re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs): return None
@@ -31,16 +41,12 @@ def db():
     con.execute("CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, owner TEXT NOT NULL, created INTEGER NOT NULL)")
     return con
 def owner_ok(owner):
-    return isinstance(owner,str) and owner.isdecimal() and owner in OWNERS
-def office(path,body=None):
-    return request(OFFICE+path,body,OFFICE_TOKEN)
+    return isinstance(owner,str) and owner.isdecimal() and owner in owners()
+def dictator(path,body=None):
+    return request(DICTATOR+path,body,DICTATOR_TOKEN)
 def status():
-    out={"office":False,"seller":reachable(SELLER+"/"),"dictator":False}
-    try:
-        d=office("/api/state")
-        out.update(office=True,agents=len(d.get("team",[])))
-    except Exception: pass
-    try: out["dictator"]=bool(office("/api/dictator/health").get("ok"))
+    out={"office":reachable(OFFICE+"/"),"seller":reachable(SELLER+"/"),"dictator":False}
+    try: out["dictator"]=bool(dictator("/health").get("ok"))
     except Exception: pass
     return out
 def submit(owner,prompt):
@@ -50,7 +56,7 @@ def submit(owner,prompt):
     key="tg-office:"+hashlib.sha256((owner+"\0"+str(int(time.time())//600)+"\0"+prompt).encode()).hexdigest()
     # Explicit control-plane policy: text only. No external writes or tool execution.
     instruction="Ты AI DIRECTOR THE OFFICE. Ответь на русском, уточни цель при необходимости, составь конкретный план. Внешние действия и инструменты запрещены. Не утверждай, что работа реально выполнена. Запрос владельца:\n"
-    data=office("/api/dictator/jobs",{"prompt":instruction+prompt,"allow_tools":False,"max_attempts":1,"idempotency_key":key})
+    data=dictator("/v1/jobs",{"type":"hermes.prompt","payload":{"prompt":instruction+prompt,"allow_tools":False},"max_attempts":1,"priority":0,"idempotency_key":key})
     jid=data.get("id","")
     if not isinstance(jid,str) or not UUID.fullmatch(jid): raise RuntimeError("invalid job ID")
     with db() as con:
@@ -62,7 +68,7 @@ def result(owner,jid):
     with db() as con:
         row=con.execute("SELECT 1 FROM jobs WHERE id=? AND owner=?",(jid,owner)).fetchone()
     if not row: return None
-    job=office("/api/dictator/jobs/"+jid)
+    job=dictator("/v1/jobs/"+jid)
     state=job.get("status","unknown")
     out={"id":jid,"status":state}
     if state=="succeeded":
@@ -77,7 +83,7 @@ class Handler(BaseHTTPRequestHandler):
         data=json.dumps(body,ensure_ascii=False).encode()
         self.send_response(code);self.send_header("Content-Type","application/json; charset=utf-8");self.send_header("Content-Length",str(len(data)));self.send_header("Cache-Control","no-store");self.end_headers();self.wfile.write(data)
     def do_POST(self):
-        if not TOKEN or not hmac.compare_digest(self.headers.get("Authorization",""),"Bearer "+TOKEN):
+        if not peer_allowed(self.connection):
             return self.send(401,{"error":"unauthorized"})
         try:
             n=int(self.headers.get("Content-Length","0"))
@@ -95,9 +101,22 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404,{"error":"not found"})
         except ValueError: return self.send(400,{"error":"invalid request"})
         except Exception: return self.send(502,{"error":"upstream unavailable"})
+class Server(socketserver.ThreadingUnixStreamServer):
+    daemon_threads=True
+    def server_bind(self):
+        super().server_bind()
+        os.chmod(self.server_address,0o660)
+    def get_request(self):
+        conn,address=super().get_request()
+        conn.settimeout(15)
+        return conn,address
 def main():
-    if not TOKEN or not OFFICE_TOKEN or not OWNERS or not all(x.isdecimal() for x in OWNERS): raise SystemExit("Missing bridge configuration")
+    if not DICTATOR_TOKEN or not owners(): raise SystemExit("Missing bridge configuration")
+    pwd.getpwnam(PEER_USER)
     ROOT.mkdir(parents=True,exist_ok=True)
     with db(): pass
-    ThreadingHTTPServer(("127.0.0.1",PORT),Handler).serve_forever()
+    # RuntimeDirectory is managed by systemd and writable only by the service.
+    if SOCKET.exists(): SOCKET.unlink()
+    with Server(str(SOCKET),Handler) as server:
+        server.serve_forever()
 if __name__=="__main__": main()

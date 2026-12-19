@@ -1,7 +1,8 @@
 """Commands for the existing Hermes Telegram gateway: no second polling process."""
-import json, re, urllib.request, urllib.error
+import json, re, http.client, socket
 from pathlib import Path
-CONFIG=Path.home()/".hermes"/"office-connect.json"
+CONFIG=Path("/etc/office-connect/owners.json")
+SOCKET="/run/office-connect/control.sock"
 MENU="""THE ☠️ OFFICE / CONNECT HUB
 
 🏢 Визуальный офис: https://office.puseta.art/
@@ -19,11 +20,23 @@ def identity(source,platform):
     uid=str(getattr(source,"user_id","") or "")
     chat=str(getattr(source,"chat_id","") or "")
     return uid if uid.isdecimal() and uid==chat else None
+class UnixConnection(http.client.HTTPConnection):
+    def connect(self):
+        self.sock=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(SOCKET)
+class BridgeError(Exception):
+    def __init__(self,code): self.code=code
 def call(path,owner,extra=None):
     cfg=json.loads(CONFIG.read_text())
     if owner not in cfg["owners"]: raise PermissionError
-    req=urllib.request.Request("http://127.0.0.1:8942"+path,data=json.dumps({"owner":owner,**(extra or {})}).encode(),headers={"Authorization":"Bearer "+cfg["key"],"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=20) as res: return json.load(res)
+    conn=UnixConnection("localhost",timeout=20)
+    try:
+        conn.request("POST",path,body=json.dumps({"owner":owner,**(extra or {})}).encode(),headers={"Content-Type":"application/json"})
+        res=conn.getresponse()
+        if res.status>=400: raise BridgeError(res.status)
+        return json.loads(res.read(2_000_000))
+    finally: conn.close()
 def owner_for(source,platform):
     uid=identity(source,platform)
     try: return uid if uid and uid in json.loads(CONFIG.read_text())["owners"] else None
@@ -37,7 +50,7 @@ def status(raw_args,*,source=None,platform=""):
     if not owner: return "Доступ только владельцу в личном чате."
     try:
         d=call("/status",owner); mark=lambda k:"✅ доступен" if d.get(k) else "⚠️ нет подтверждения"
-        return f"THE OFFICE: {mark('office')}\nАгенты: {d.get('agents','—')}\nAI SELLER: {mark('seller')}\nDICTATOR: {mark('dictator')}"
+        return f"THE OFFICE (веб): {mark('office')}\nAI SELLER (веб): {mark('seller')}\nDICTATOR (API): {mark('dictator')}"
     except Exception: return "CONNECT HUB временно недоступен. Попробуйте позже."
 def task(raw_args,*,source=None,platform=""):
     owner=owner_for(source,platform)
@@ -46,7 +59,7 @@ def task(raw_args,*,source=None,platform=""):
     try:
         d=call("/jobs",owner,{"prompt":raw_args.strip()})
         return f"AI DIRECTOR: запрос сохранён в DICTATOR.\nСтатус: {d['status']}\nID: {d['id']}\n\nПроверить: /office_result {d['id']}\nИнструменты отключены; задача текстовая."
-    except Exception: return "Не удалось подтвердить постановку задачи. Повторите тот же запрос; одинаковые запросы в пределах 10 минут объединяются."
+    except Exception: return "Не удалось подтвердить постановку задачи. Повторите тот же запрос; одинаковые запросы в одном десятиминутном интервале объединяются."
 def result(raw_args,*,source=None,platform=""):
     owner=owner_for(source,platform)
     if not owner: return "Доступ только владельцу в личном чате."
@@ -55,7 +68,7 @@ def result(raw_args,*,source=None,platform=""):
     try:
         d=call("/jobs/"+jid,owner)
         return ("DICTATOR • "+d["status"]+"\n"+d.get("text","Результат пока не готов.")).strip()
-    except urllib.error.HTTPError as e:
+    except BridgeError as e:
         if e.code==404:return "Задача не найдена среди ваших запросов."
         return "Не удалось прочитать результат."
     except Exception: return "Не удалось прочитать результат."
