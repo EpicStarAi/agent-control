@@ -27,6 +27,8 @@ test('approved planner request: no tools and bounded five steps',()=>{
   const mapped=requestFor('workspace','plan','AI OPERATOR затем AI MANAGER',[],id);
   assert.match(mapped.body.goal,/operator затем analyst/);
   assert.doesNotMatch(mapped.body.goal,/AI MANAGER|AI OPERATOR/);
+  assert.match(mapped.body.goal,/"depends_on":\[\]/);
+  assert.match(mapped.body.goal,/"depends_on":\["step_1"\]/);
 });
 test('context only completed chat, no plan or pending input',()=>{
   const c=historyContext([{kind:'chat',status:'succeeded',input:'hello',answer:'world'},{kind:'plan',status:'succeeded',input:'SECRET1'},{kind:'chat',status:'queued',input:'SECRET2'}]);
