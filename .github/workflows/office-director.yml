@@ -1,0 +1,24 @@
+name: Office Director tests
+on:
+  pull_request:
+    paths:
+      - 'integrations/office-director/**'
+      - '.github/workflows/office-director.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'integrations/office-director/**'
+      - '.github/workflows/office-director.yml'
+permissions:
+  contents: read
+jobs:
+  director:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test integrations/office-director/director-core.test.mjs
+      - run: node --input-type=module --check < integrations/office-director/director-chat.js
+      - run: python3 -m py_compile integrations/office-director/install.py

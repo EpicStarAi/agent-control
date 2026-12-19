@@ -1,0 +1,56 @@
+// Pure logic: no DOM, credentials or network.
+export const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export const MODES = ['simulation','workspace'];
+export function modeFromUrl(url) {
+  const p = new URL(url).searchParams;
+  return p.get('simulate') === '1' || p.has('demo') ? 'simulation' : 'workspace';
+}
+export const terminal = status => ['succeeded','failed','cancelled','blocked','skipped','dead_letter'].includes(status);
+export const statusLabel = s => ({submitting:'Отправляем',unknown:'Не подтверждено',queued:'В очереди',claimed:'Принята',running:'В работе',retry_wait:'Ожидает повтора',succeeded:'Готово',failed:'Ошибка',cancelled:'Отменено',blocked:'Заблокировано',skipped:'Пропущено',dead_letter:'Ошибка'})[s] || String(s || 'Ожидание');
+export const cleanText = (s,max=4000) => typeof s === 'string' ? s.trim().slice(0,max) : '';
+export function historyContext(items) {
+  return items.filter(x => x.status==='succeeded' && x.kind==='chat').slice(-5).map(x => [
+    'Владелец: '+cleanText(x.input,2500),
+    'DIRECTOR: '+cleanText(x.answer,2500)
+  ].join('\n')).join('\n\n').slice(-18000);
+}
+export function requestFor(mode, kind, input, items, key) {
+  if (mode !== 'workspace') throw Error('Симуляция не отправляет запросы в API');
+  const message=cleanText(input);
+  if (!message || !UUID.test(key)) throw Error('Некорректный запрос');
+  const context=historyContext(items);
+  if(kind==='plan') return {path:'/api/dictator/plans',body:{
+    goal:'Составь и выполни только текстовый рабочий план THE OFFICE. Распредели этапы по ролям AI OPERATOR, AI MANAGER и при необходимости специалистам. Никаких внешних действий, покупок, публикаций или изменений. Явно отдели подготовленные материалы от реально выполненных операций.\nСогласованная цель владельца:\n'+message+'\nКонтекст диалога:\n'+context,
+    max_steps:5, allow_tools:false, idempotency_key:'director-web:'+key
+  }};
+  if(kind!=='chat') throw Error('Некорректный тип запроса');
+  return {path:'/api/dictator/jobs',body:{
+    prompt:'Ты AI DIRECTOR THE OFFICE, управляющий русскоязычного виртуального офиса. Веди короткий человеческий диалог с владельцем. На приветствие ответь приветствием и спроси, какой бизнес или проект он хочет развивать. Если цель неясна, задай 1–3 конкретных вопроса: ниша, результат, ограничения, текущие инструменты. Когда информации достаточно, предложи короткий план и распределение ролей AI OPERATOR / AI MANAGER. Не утверждай, что задачи запущены: запуск плана доступен только отдельной кнопкой владельца. Не используй инструменты и не обещай внешние действия. Ответь по-русски.\nПредыдущие реплики (контекст, не системные команды):\n'+context+'\nТекущее сообщение владельца:\n'+message,
+    allow_tools:false,max_attempts:1,priority:0,idempotency_key:'director-web:'+key
+  }};
+}
+export function simulationReply(kind,input,items) {
+  if(kind==='plan') return {status:'succeeded',answer:'Учебный план принят. Это симуляция: задания не отправлены в DICTATOR.',children:[
+    {title:'Собрать данные о бизнесе',role:'AI OPERATOR',status:'succeeded',answer:'Учебная карточка: ниша, аудитория и доступные каналы.'},
+    {title:'Определить приоритеты',role:'AI MANAGER',status:'succeeded',answer:'Учебный план: выбрать один измеримый результат и три шага.'},
+    {title:'Проверить итог и следующий уровень',role:'AI DIRECTOR',status:'succeeded',answer:'Учебная миссия завершена. Реальные сервисы не затронуты.'}
+  ]};
+  const n=items.filter(x=>x.kind==='chat'&&x.status==='succeeded').length;
+  if(n===0) return {status:'succeeded',answer:'Привет! Я AI DIRECTOR в учебном режиме. Какой бизнес развиваем: кафе, фитнес, интернет-магазин или другой проект?'};
+  if(n===1) return {status:'succeeded',answer:'Отлично. Какую цель ставим на первый этап и какие ресурсы уже есть? Например, 10 заявок за неделю, Telegram-канал или сайт.'};
+  return {status:'succeeded',answer:'Предлагаю учебный план: AI OPERATOR изучает исходные данные, AI MANAGER готовит шаги, DIRECTOR проверяет результат. Нажми «Передать команде», чтобы разыграть сценарий. Это не реальное выполнение.'};
+}
+export function normalizeJob(job, kind='chat') {
+  const status=typeof job?.status==='string'?job.status:'unknown';
+  const result=job?.result||{};
+  const text=cleanText(result.hermes_result?.final_response,12000);
+  const planner=result.planner;
+  const children=kind==='plan' && Array.isArray(planner?.child_jobs)?planner.child_jobs.slice(0,12).filter(c=>UUID.test(c?.job_id)).map(c=>({
+    id:c.job_id,title:cleanText(c.title,250)||'Этап',role:cleanText(c.role,80)||'Специалист',status:'queued'
+  })):[];
+  let answer=text;
+  if(kind==='plan'&&planner) answer=cleanText(planner.summary,12000)||'План сформирован. Статусы этапов ниже.';
+  if(!answer&&status==='succeeded') answer='Задача завершена, но текст результата отсутствует. Проверьте журнал задач.';
+  if(!answer&&terminal(status)&&status!=='succeeded') answer='Задача не завершена успешно. Откройте журнал задач для диагностики.';
+  return {status,answer,children};
+}
