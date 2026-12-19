@@ -1,5 +1,5 @@
 import './director-chat.css';
-import {UUID,MODES,modeFromUrl,cleanText,requestFor,simulationReply,normalizeJob,statusLabel,terminal} from './director-core.mjs';
+import {UUID,MODES,modeFromUrl,cleanText,requestFor,simulationReply,normalizeJob,statusLabel,terminal,FOLLOW_CONVERSATION} from './director-core.mjs';
 
 const panel=document.getElementById('panel');
 if(panel && !document.getElementById('director-chat')) mount();
@@ -21,7 +21,7 @@ function mount(){
   telemetry.append(summary,...Array.from(panel.children));panel.append(telemetry);
   const root=document.createElement('section');
   root.id='director-chat';root.className='card director-chat';
-  root.innerHTML='<div class="director-head"><div><h2>Общий чат</h2><strong>AI DIRECTOR</strong></div><span data-mode></span></div><div class="director-thread" role="log" aria-live="polite" aria-label="История сообщений"></div><div class="director-notice" role="status"></div><form class="director-form"><label for="director-input" class="director-sr">Сообщение директору</label><textarea id="director-input" rows="3" maxlength="4000" placeholder="Напишите директору…"></textarea><div class="director-actions"><button class="director-send" type="submit">Отправить</button><button class="director-plan" type="button">Передать команде</button></div><div class="director-foot"><span>Только текст · без внешних действий</span><a href="/tasks.html">Задачи ↗</a></div></form>';
+  root.innerHTML='<div class="director-head"><div><h2>Общий чат</h2><strong>AI DIRECTOR</strong></div><span data-mode></span></div><div class="director-thread" role="log" aria-live="polite" aria-label="История сообщений"></div><div class="director-notice" role="status"></div><form class="director-form"><label for="director-input" class="director-sr">Сообщение директору</label><textarea id="director-input" rows="3" maxlength="4000" placeholder="Напишите директору…"></textarea><div class="director-actions"><button class="director-send" type="submit">Отправить</button><button class="director-plan" type="button" title="Пустое поле — план по диалогу; текст в поле — новая отдельная цель">Передать команде</button></div><div class="director-foot"><span>Только текст · без внешних действий</span><a href="/tasks.html">Задачи ↗</a></div></form>';
   panel.append(root);
   const thread=root.querySelector('.director-thread'), input=root.querySelector('textarea'), send=root.querySelector('.director-send'), plan=root.querySelector('.director-plan'), modeBadge=root.querySelector('[data-mode]'), status=root.querySelector('.director-notice');
   const el=(tag,cls,txt)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(txt!==undefined)node.textContent=txt;return node;};
@@ -97,7 +97,7 @@ function mount(){
     syncMode();
     const list=state[mode];
     if(submitting||list.some(active)||list.some(x=>x.status==='unknown'))return;
-    const text=cleanText(input.value)||(kind==='plan'?'Выполни согласованную текстовую цель из беседы.':'');
+    const text=cleanText(input.value)||(kind==='plan'?FOLLOW_CONVERSATION:'');
     if(!text){input.focus();return;}
     if(kind==='plan'){
       if(!list.some(x=>x.kind==='chat'&&x.status==='succeeded'))return;

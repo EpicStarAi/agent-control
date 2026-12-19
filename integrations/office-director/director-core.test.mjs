@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {modeFromUrl,requestFor,simulationReply,normalizeJob,historyContext,terminal} from './director-core.mjs';
+import {modeFromUrl,requestFor,simulationReply,normalizeJob,historyContext,terminal,FOLLOW_CONVERSATION} from './director-core.mjs';
 const id='12345678-1234-1234-1234-123456789abc';
 test('demo and simulate URLs are strictly offline for chat',()=>{
   assert.equal(modeFromUrl('https://office.test/?simulate=1'),'simulation');
@@ -29,6 +29,9 @@ test('approved planner request: no tools and bounded five steps',()=>{
   assert.doesNotMatch(mapped.body.goal,/AI MANAGER|AI OPERATOR/);
   assert.match(mapped.body.goal,/"depends_on":\[\]/);
   assert.match(mapped.body.goal,/"depends_on":\["step_1"\]/);
+  const history=[{kind:'chat',status:'succeeded',input:'OLD_GOAL',answer:'OLD_REPLY'}];
+  assert.doesNotMatch(requestFor('workspace','plan','NEW_GOAL',history,id).body.goal,/OLD_GOAL/);
+  assert.match(requestFor('workspace','plan',FOLLOW_CONVERSATION,history,id).body.goal,/OLD_GOAL/);
 });
 test('context only completed chat, no plan or pending input',()=>{
   const c=historyContext([{kind:'chat',status:'succeeded',input:'hello',answer:'world'},{kind:'plan',status:'succeeded',input:'SECRET1'},{kind:'chat',status:'queued',input:'SECRET2'}]);
