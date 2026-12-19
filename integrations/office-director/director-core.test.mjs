@@ -24,6 +24,9 @@ test('approved planner request: no tools and bounded five steps',()=>{
   assert.equal(a.body.allow_tools,false);
   assert.equal(a.body.max_steps,5);
   assert.match(a.body.goal,/Цель/);
+  const mapped=requestFor('workspace','plan','AI OPERATOR затем AI MANAGER',[],id);
+  assert.match(mapped.body.goal,/operator затем analyst/);
+  assert.doesNotMatch(mapped.body.goal,/AI MANAGER|AI OPERATOR/);
 });
 test('context only completed chat, no plan or pending input',()=>{
   const c=historyContext([{kind:'chat',status:'succeeded',input:'hello',answer:'world'},{kind:'plan',status:'succeeded',input:'SECRET1'},{kind:'chat',status:'queued',input:'SECRET2'}]);
@@ -31,12 +34,13 @@ test('context only completed chat, no plan or pending input',()=>{
 });
 test('real response shape and planner children are read from API, not fabricated',()=>{
   assert.equal(normalizeJob({status:'succeeded',result:{hermes_result:{final_response:'OK'}}}).answer,'OK');
-  const p=normalizeJob({status:'succeeded',result:{planner:{summary:'Plan',child_jobs:[{job_id:id,title:'Step',role:'AI MANAGER'},{job_id:'fake'}]}}},'plan');
+  const p=normalizeJob({status:'succeeded',result:{planner:{summary:'Plan',child_jobs:[{job_id:id,title:'Step',role:'analyst'},{job_id:'fake'}]}}},'plan');
   assert.equal(p.children.length,1);assert.equal(p.children[0].id,id);
-  assert.equal(p.children[0].status,'queued');
+  assert.equal(p.children[0].status,'queued');assert.equal(p.children[0].role,'AI MANAGER');
   assert.equal(terminal('retry_wait'),false);assert.equal(terminal('succeeded'),true);
 });
 test('simulation provides explicitly labeled local scenario',()=>{
   assert.match(simulationReply('chat','hi',[]).answer,/учебном/);
+  assert.match(simulationReply('chat','Хочу развивать магазин',[]).answer,/измеримый результат/);
   const p=simulationReply('plan','test',[]);assert.match(p.answer,/не отправлены/);assert.equal(p.children.length,3);
 });
