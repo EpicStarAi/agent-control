@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE ☠️ OFFICE | Студия AI-стримеров</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#080c14;color:#e9f2f7;font:16px system-ui,sans-serif}main{max-width:1100px;margin:auto;padding:clamp(18px,5vw,58px)}.eyebrow{letter-spacing:.2em;color:#68e8cc;font-weight:800;font-size:.75rem}h1{font-size:clamp(2rem,6vw,4rem);line-height:1;margin:.35em 0}p{max-width:65ch;color:#abbcc8;line-height:1.55}.grid{display:grid;grid-template-columns:1fr 1.05fr;gap:1rem;margin-top:1.5rem}.panel{padding:18px;background:#101825;border:1px solid #273544;border-radius:17px}video{width:100%;height:min(60vh,660px);display:block;background:#050810;border-radius:12px;object-fit:contain}button,a.link{display:inline-block;padding:.7em 1em;color:#fff;background:#1b2b3b;border:1px solid #365365;border-radius:8px;font:inherit;cursor:pointer;text-decoration:none}button.primary{color:#071710;background:#68e8cc;border-color:#68e8cc;font-weight:750}button[aria-pressed=true]{border-color:#68e8cc;color:#68e8cc}button:disabled{opacity:.5;cursor:not-allowed}.controls{display:flex;flex-wrap:wrap;gap:.5em;margin:.8em 0}label{display:block;margin:1.1em 0 .6em}textarea{width:100%;min-height:10em;padding:12px;background:#080c14;color:#edf8fc;border:1px solid #385063;border-radius:8px;font:inherit}small{color:#adc0cf}#status{min-height:3em;color:#9df7e3}@media(max-width:720px){.grid{grid-template-columns:1fr}}
+</style>
+<main>
+<p class="eyebrow">THE ☠️ OFFICE / STREAM STUDIO / LOCAL PILOT</p>
+<h1>Студия AI-стримеров</h1>
+<p>Репетиция на одном демонстрационном аватаре. Выбери роль, отредактируй реплику и озвучь её. Эфир и микрофон не включаются.</p>
+<div class="grid">
+<section class="panel" aria-label="Предпросмотр">
+<video id="video" controls playsinline aria-label="Изображение и голос AI-аватара"></video>
+<div class="controls"><button type="button" id="connect" class="primary" disabled>Подключить аватар</button><button type="button" id="disconnect" disabled>Отключить</button></div>
+<p id="status" role="status">Проверка локальной студии…</p>
+</section>
+<section class="panel" aria-label="Подготовка реплики">
+<div class="eyebrow">КТО В КАДРЕ</div>
+<div class="controls" aria-label="Роль">
+<button type="button" data-role="director" aria-pressed="true">Director · ведущий</button>
+<button type="button" data-role="operator" aria-pressed="false">Operator · режиссёр</button>
+<button type="button" data-role="manager" aria-pressed="false">Manager · редактор</button>
+</div>
+<p id="role-description"></p>
+<form id="line-form">
+<label for="line">Текст реплики</label>
+<textarea id="line" maxlength="500" required></textarea>
+<div class="controls"><button id="speak" class="primary" disabled>Озвучить</button><button type="button" id="interrupt" disabled>Прервать речь</button></div>
+</form>
+<small>Это пресеты ролей, а не автономные агенты. Озвучка идёт через настроенный TTS LiveTalking; не отправляй секреты или личные данные.</small>
+</section>
+</div>
+</main>
+<script>
+'use strict';
+const el=(id)=>document.getElementById(id);
+const presets={
+ director:['Ведёт выпуск и объясняет, что зрители увидят дальше.','Привет! Это студия THE OFFICE. Сегодня проверяем, как AI-ведущий справляется с прямым эфиром.'],
+ operator:['Проверяет сцену, кадр и микрофон перед эфиром.','Студия, проверка связи. Видео и звук идут по тестовому каналу. Остаёмся в режиме репетиции.'],
+ manager:['Готовит темы и вопросы; ничего не публикует сам.','Тема выпуска: как устроена наша студия. После демонстрации соберём вопросы и выберем следующий сюжет.']
+};
+const local=location.protocol==='http:'&&location.hostname==='127.0.0.1'&&location.port==='18310';
+const status=(text)=>{el('status').textContent=text;};
+const roles=[...document.querySelectorAll('[data-role]')];
+function select(role){for(const b of roles)b.setAttribute('aria-pressed',String(b.dataset.role===role));el('line').value=presets[role][1];el('role-description').textContent=presets[role][0];}
+for(const b of roles)b.onclick=()=>select(b.dataset.role);
+select('director');
+let peer=null,sid=null,busy=false;
+function sync(){
+ const ready=Boolean(peer&&peer.connectionState==='connected'&&sid);
+ el('connect').disabled=!local||Boolean(peer);
+ el('disconnect').disabled=!peer;
+ el('speak').disabled=!ready||busy;
+ el('interrupt').disabled=!ready||busy;
+}
+function stop(message){
+ const old=peer;peer=null;sid=null;busy=false;
+ if(old)old.close();
+ el('video').srcObject=null;
+ if(message)status(message);sync();
+}
+async function api(path, body){
+ const response=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
+ if(!response.ok)throw new Error('HTTP '+response.status);
+ const data=await response.json();
+ if(data.code!==undefined&&data.code!==0)throw new Error('LiveTalking отклонил запрос. Проверь, не открыто ли другое демо.');
+ return data;
+}
+el('connect').onclick=async()=>{
+ if(!local||peer)return;
+ const pc=new RTCPeerConnection({iceServers:[]});peer=pc;sync();
+ const stream=new MediaStream();el('video').srcObject=stream;
+ pc.ontrack=(event)=>{if(peer===pc){stream.addTrack(event.track);el('video').play().catch(()=>{});}};
+ pc.onconnectionstatechange=()=>{if(peer===pc){if(['failed','disconnected','closed'].includes(pc.connectionState))stop('Связь потеряна. Подключи аватар снова.');else if(pc.connectionState==='connected'){status('Аватар подключён. Можно озвучить реплику.');sync();}}};
+ status('Подключаю LiveTalking…');
+ try{
+  pc.addTransceiver('audio',{direction:'recvonly'});pc.addTransceiver('video',{direction:'recvonly'});
+  await pc.setLocalDescription(await pc.createOffer());
+  if(pc.iceGatheringState!=='complete')await new Promise((resolve,reject)=>{
+   const handler=()=>{if(pc.iceGatheringState==='complete'){cleanup();resolve();}};
+   const timer=setTimeout(()=>{cleanup();reject(new Error('Не удалось подготовить WebRTC.'));},7000);
+   function cleanup(){clearTimeout(timer);pc.removeEventListener('icegatheringstatechange',handler);}
+   pc.addEventListener('icegatheringstatechange',handler);handler();
+  });
+  if(peer!==pc)return;
+  const data=await api('/offer',{sdp:pc.localDescription.sdp,type:pc.localDescription.type});
+  if(peer!==pc)return;
+  if(typeof data.sessionid!=='string'||!data.sessionid||data.type!=='answer')throw new Error('Нет ответа от аватара.');
+  sid=data.sessionid;await pc.setRemoteDescription({type:data.type,sdp:data.sdp});sync();
+  setTimeout(()=>{if(peer===pc&&pc.connectionState!=='connected')stop('Аватар не подключился. Закрой другое демо и попробуй снова.');},12000);
+ }catch(error){if(peer===pc)stop('Не удалось подключиться: '+error.message);}
+};
+el('disconnect').onclick=()=>stop('Аватар отключён.');
+async function run(path,data,message){
+ if(!sid||busy||peer?.connectionState!=='connected')return;
+ const current=peer;busy=true;sync();
+ try{await api(path,{sessionid:sid,...data});if(peer===current)status(message);}
+ catch(error){if(peer===current)status('Не выполнено: '+error.message);}
+ finally{if(peer===current){busy=false;sync();}}
+}
+el('line-form').onsubmit=(event)=>{
+ event.preventDefault();const text=el('line').value.trim();
+ if(text&&text.length<=500)run('/human',{type:'echo',text,interrupt:true},'Реплика принята. Озвучка может начаться с задержкой.');
+};
+el('interrupt').onclick=()=>run('/interrupt_talk',{},'Команда остановки отправлена.');
+window.addEventListener('pagehide',()=>stop());
+if(local)status('Студия не подключена. Нажми «Подключить аватар».');
+else status('Демо работает только на ПК с LiveTalking. Открой http://127.0.0.1:18310/stream-studio.html на этом ПК.');
+sync();
+</script>
+</html>
